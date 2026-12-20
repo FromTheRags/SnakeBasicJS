@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang='fr'>
+
+<head>
+    <meta charset='UTF-8'>
+    <title>Dark Vador Snake! </title>
+</head>
+
+<body>
+<!-- but : utiliser le cours de base de données +dataonly pour en faire un vrai jeu là c'est le squelette(+1 queue ^^) PS:peut-être pas refresh à chaque fois du coup :p>
+    <!-- Rq avec un @media on pourrait redimensionner dynamiquement le canvas pour les petits écrans phone(fait dans l'exo des billes) +add une pause si SPACE ou clic sur un bouton pause -->
+    <div id="cadre" style="display: grid;grid-gap: 20px;">
+        <div id="boite1" style="border-style: solid;border-bottom-width:thick; grid-column: 1;grid-row: 1;justify-self:end;">
+            <canvas id="mc" width="800" height="640"></canvas>
+
+        </div>
+        <br>
+        <div id="boite2" style="width: 200px;height: 200px;grid-column: 2;grid-row: 1;justify-self:start;">
+
+        </div>
+    </div>
+    <br>
+    <div style="margin-left: 40%;">
+        <!-- div id="txt_js"></div -->
+        <input type="button" value="Play !" id="launchgame">
+        <input type="button" value="Reset !" onclick="javascript:window.location.reload();">
+        <span>Choose your speed ! </span>
+        <input type="range" id="speed" min="0" max="100" step="1" value="50">
+
+        <span id="speed_txt"></span>
+        <!-- #refresh la page -->
+
+    </div>
+
+    <script>
+        /*rq il est aussi possible de définir un objet avec var perso = { nom: "Aurora", sante: 150, force: 25, xp: 0, // Renvoie la description du personnage decrire: function () { var description = this.nom + " a " + this.sante + " points de vie, " + this.force + " en force et " + this.xp + " points d'expérience"; return description; } }; console.log(perso.decrire()); // Aurora est blessée par une flèche perso.sante = perso.sante - 20; // Aurora trouve un bracelet de force perso.force = perso.force + 10; // Aurora apprend une nouvelle compétence perso.xp = perso.xp + 15; console.log(perso.decrire()); //conception à la C: structure avec atttrib accessbile #no getter/setter => rq plus compliqué avec la def par function("=" peut renvoyer un objet sinon) */
+        //best solution : (on précharge toutes les images avant de lancer le jeu !)
+
+        serpent = [];
+        const cote = 32;
+        lastkey = "L";
+        bg = document.getElementById("mc").getContext('2d');
+        head = new Image();
+        head_R = new Image();
+        head_U = new Image();
+        head_D = new Image();
+        body = new Image();
+        tomb = new Image();
+        eat = new Image();
+        eat.src = "./images/cherries.png";
+        tomb.src = "./images/tomb.png";
+        head.src = "./images/head_uni.png";
+        head_R.src = "./images/head_R_uni.png";
+        head_U.src = "./images/head_U_uni.png";
+        head_D.src = "./images/head_D_uni.png";
+        body.src = "./images/body.png";
+        //rq choix graphique de prednre une tête non symétrique
+        ///!\ le ./ est très fortement conseillé et pas de / ;)
+        //rq getter and setter manuels car :https://nemisj.com/why-getterssetters-is-a-bad-idea-in-javascript/
+        function part(img, x, y, w, h) {
+            this.sprite = img;
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = h;
+        }
+
+        part.prototype.deplace = function(x, y) {
+            this.efface();
+            this.setx(x);
+            this.sety(y);
+            this.dessine();
+        };
+        part.prototype.getx = function() {
+            return this.x;
+        };
+        part.prototype.setx = function(a) {
+            this.x = a;
+        };
+        part.prototype.gety = function() {
+            return this.y;
+        };
+        part.prototype.sety = function(a) {
+            this.y = a;
+        };
+        part.prototype.setSprite = function(img) {
+            return this.sprite = img;
+        };
+        part.prototype.dessine = function() {
+            bg.drawImage(this.sprite, this.x, this.y);
+        };
+        part.prototype.efface = function() {
+            bg.clearRect(this.x, this.y, this.w, this.h);
+        };
+
+        // on attend que toutes les images soient chargées (quel que soit l'ordre d'arrivée) avant de lancer le jeu
+        var images_a_charger = [eat, tomb, head, head_R, head_U, head_D, body];
+        var images_chargees = 0;
+        images_a_charger.forEach(function(img) {
+            if (img.complete && img.naturalWidth > 0) {
+                images_chargees++;
+            } else {
+                img.addEventListener("load", function() {
+                    images_chargees++;
+                    if (images_chargees == images_a_charger.length) demarrage();
+                });
+            }
+        });
+        if (images_chargees == images_a_charger.length) demarrage();
+
+        function demarrage() {
+
+                                    var inter;
+                                    var points;
+                                    var eaten = 0;
+                                    var vitesse_jeu_lance;
+                                    var fruits = {
+                                        x: 0,
+                                        y: 0,
+                                        points: 0,
+                                    };
+                                    var play = false;
+                                    var mort = false;
+
+                                    function Init() {
+                                        serpent = [];
+                                        bg.drawImage(head, 6 * cote, 6 * cote);
+                                        serpent.push(new part(head, 6 * cote, 6 * cote, cote, cote));
+                                        //on uniformise à 30x30 toutes les parties du serpent
+                                        for (var i = 1; i <= 5; i++) {
+                                            //bg.drawImage(head, 100, 200); possible ;)
+                                            serpent.push(new part(body, 6 * cote + i * cote, 6 * cote, cote, cote));
+                                            bg.drawImage(serpent[i].sprite, serpent[i].x, serpent[i].y);
+                                        }
+                                    }
+
+                                    function move() {
+
+                                        var lastx = serpent[serpent.length - 1].getx();
+                                        var lasty = serpent[serpent.length - 1].gety();
+
+                                        for (var i = serpent.length - 1; i >= 1; i--) {
+                                            //algorithme de swap classique NON
+                                            //aux = serpent[i].getx();
+                                            serpent[i].setx(serpent[i - 1].getx());
+                                            //serpent[i].setx(aux);
+                                            //auy = serpent[i].gety();
+                                            serpent[i].sety(serpent[i - 1].gety());
+                                            //serpent[i].sety(auy);
+                                        }
+                                        //tweak on bouge la tête, on colle un corps à son ancienne position, on supprime la queue
+                                        //et on change juste le tableau des positions => mouvement en limitant au strict minimum les changements graphiques
+                                        //pour la perf et pour changer du code du snake déjà créé
+                                        switch (lastkey) {
+                                            case "L":
+                                                serpent[0].setSprite(head);
+                                                serpent[0].deplace(serpent[0].x - cote, serpent[0].y);
+                                                break;
+                                            case "R":
+                                                serpent[0].setSprite(head_R);
+                                                serpent[0].deplace(serpent[0].x + cote, serpent[0].y);
+                                                break;
+                                            case "U":
+                                                serpent[0].setSprite(head_U);
+                                                serpent[0].deplace(serpent[0].x, serpent[0].y - cote);
+                                                break;
+                                            case "D":
+                                                serpent[0].setSprite(head_D);
+                                                serpent[0].deplace(serpent[0].x, serpent[0].y + cote);
+                                                break;
+                                            default:
+                                        }
+                                        serpent[1].dessine();
+                                        bg.clearRect(lastx, lasty, cote + 2, cote);
+                                        //gestion de la queue
+                                        //bg.clear serpent[serpent.length-1].x
+                                        //serpent[serpent.length-1].setsprite selon x /y précédant #-2
+                                        //serpent[serpent.length-1].dessine()
+                                        var isinvisible = false;
+                                        for (i = 1; i < serpent.length; i++) {
+                                            if (serpent[0].x == serpent[i].x && serpent[0].y == serpent[i].y)
+                                                Game_Over("Don't bite yourself !");
+                                            if (serpent[i].x == fruits.x && serpent[i].y == fruits.y) {
+                                                bg.drawImage(eat, fruits.x, fruits.y);
+                                                isinvisible = true;
+                                            }
+                                            //on redessine le fruits pour qu'il ne soit pas effacer#Zvalue non présente
+                                            //il y aurait eu moyen d'utiliser la façon odnt on gère les collisions entre canvas en créant un canvas pour le fruit et en mettant
+                                            // cf:ctx.globalCompositeOperation = "xor";
+                                            //ligther=> au-dessus =par defaut
+                                            //destination-over=l'inverse =pour le body
+                                        }
+                                        if (isinvisible) {
+                                            document.getElementById("boite2").innerHTML = "<br> Attention tu as enfoui le prochain fruit dans le sol ! D'après nos éclaireurs il est " + function() {
+                                                var txt = "dans le quart";
+                                                if (fruits.y > document.getElementById("mc").height / 2)
+                                                    txt += " en bas ";
+                                                else
+                                                    txt += " en haut";
+                                                if (fruits.x > document.getElementById("mc").width / 2)
+                                                    txt += " à droite ";
+                                                else
+                                                    txt += " à gauche ";
+
+
+                                                return txt;
+                                            }();
+                                        }
+                                        if (serpent[0].x < 0 || serpent[0].x > document.getElementById("mc").width || serpent[0].y < 0 || serpent[0].y > document.getElementById("mc").height)
+                                            Game_Over("Don't go so far so fast, you bump into yours limits !");
+
+                                        if (serpent[0].x == fruits.x && serpent[0].y == fruits.y) {
+
+                                            points += fruits.points;
+                                            serpent.push(new part(body, serpent[serpent.length - 1].getx(), serpent[serpent.length - 1].gety() + cote));
+                                            call_of_food(); //on remet un fruit
+
+                                            //messages de motivation :
+                                            eaten++;
+                                            if (eaten < 10)
+                                                document.getElementById("boite2").innerHTML += "<br> Yeah that's it !";
+                                            else if (eaten == 10)
+                                                document.getElementById("boite2").innerHTML = "<br> Yeah You're good!";
+                                            else if (eaten % 10 != 0)
+                                                document.getElementById("boite2").innerHTML += "<br>Your current score is: " + Math.round(points + points * 300 / vitesse_jeu_lance);
+                                            else
+                                                document.getElementById("boite2").innerHTML = "<br>Your current score is: " + Math.round(points + points * 300 / vitesse_jeu_lance);
+                                        }
+
+                                    }
+
+                                    function clavier(e) {
+                                        if (play) {
+                                            var keeper = lastkey;
+
+                                            if (e.keyCode == 39 || e.keyCode == 68) //flèche droite ou D
+                                                lastkey = "R";
+                                            else if (e.keyCode == 37 || e.keyCode == 81) //flèche g ou Q
+                                                lastkey = "L";
+                                            else if (e.keyCode == 38 || e.keyCode == 90) //flèche haut ou Z
+                                                lastkey = "U";
+                                            else if (e.keyCode == 40 || e.keyCode == 83) //flèche bas ou s
+                                                lastkey = "D";
+                                            if (keeper == "R" && lastkey == "L" || keeper == "L" && lastkey == "R" ||
+                                                keeper == "U" && lastkey == "D" || keeper == "D" && lastkey == "U")
+                                                Game_Over("Don't go back !");
+                                        }
+
+                                    }
+
+                                    function Game_Over(txt) {
+                                        clearInterval(inter);
+                                        play = false;
+                                        mort = true;
+                                        for (var i = 0; i < serpent.length; i++) {
+                                            serpent[i].efface();
+                                        }
+                                        bg.drawImage(tomb, serpent[0].x, serpent[0].y);
+                                        document.getElementById("boite2").innerHTML = "You are dead !" + txt +
+                                            "<br> Votre score est de : <br> fruits: " + points + "<br> Vitesse:" + Math.round(points * 300 / vitesse_jeu_lance) + "<br> Total: " + Math.round((points + points * 300 / vitesse_jeu_lance));
+
+                                    }
+
+                                    function speedset(e) {
+                                        var valeur = document.getElementById("speed").value;
+                                        document.getElementById("speed_txt").innerHTML = (150 - valeur) + " ms";
+                                    }
+
+                                    function souris(e) {
+                                        if (play) {
+                                            var x = e.pageX - document.getElementById("mc").offsetLeft;
+                                            var y = e.pageY - document.getElementById("mc").offsetTop;
+                                            //on ne se tue pas à la souris
+                                            var keeper = lastkey;
+                                            if (lastkey == "R" || lastkey == "L") {
+                                                if (y > serpent[0].y)
+                                                    lastkey = "D";
+                                                else
+                                                    lastkey = "U";
+                                            } else if (lastkey == "U" || lastkey == "D") {
+                                                if (x > serpent[0].x)
+                                                    lastkey = "R";
+                                                else
+                                                    lastkey = "L";
+                                            }
+                                            // alert("Avant:" + keeper + "\n" + x + " " + y + "\n" + serpent[0].x + " " + serpent[0].y + "lastkey selon clic: " + lastkey);
+                                        }
+
+                                    }
+
+                                    function call_of_food() {
+                                        //(rand.nextInt(660-30)/30)+0.5))*30+10;
+                                        var x = Math.round(Math.random() * (document.getElementById("mc").width - cote) / cote) * cote; //#pas envie d'avoir 640 :p
+                                        var y = Math.round(Math.random() * (document.getElementById("mc").height - cote) / cote) * cote;
+                                        //system de cases
+                                        fruits.x = x;
+                                        fruits.y = y;
+                                        fruits.points = 20;
+                                        bg.drawImage(eat, fruits.x, fruits.y);
+                                        //s'autoeffacera quadn le serpent passera dessus #yeah ! #effacement du serpent
+                                        //system de points dans l'idée de faire varier les bonus, ici lightweight snake on va pas trop pousser, see version client pour more ;)
+
+                                    }
+                                    //custom on pourrait lancer le jeu à l'appui sur une touche: la fonction clavier appelle game
+                                    function Game(e) {
+                                        if (play == false && mort == false) {
+                                            //parce qu'on réinitialisera le jeu que par reset qui recherge la page
+                                            //#paye moi un troisième bras et une autre vie /période de vacances si tu veux autre chose :p
+                                            play = true;
+                                            lastkey = "L";
+                                            points = 0;
+                                            eaten = 0;
+                                            vitesse_jeu_lance = (150 - document.getElementById("speed").value);
+                                            inter = setInterval(move, vitesse_jeu_lance);
+                                            call_of_food();
+                                        }
+                                    }
+                                    Init();
+                                    document.getElementById("launchgame").addEventListener("click", Game, true);
+                                    document.addEventListener("keydown", clavier);
+                                    document.getElementById("speed").addEventListener("change", speedset);
+                                    document.getElementById("mc").addEventListener("click", souris, true);
+                                    //comparer les coordonnées du clic avec la tête du serpent(sachant que si on clique on veut changer de direction) et donner une direction/ ou 4 boutons
+
+        }
+
+
+        //code de test pour le chargement des images:
+
+        /* tab[1] = new Image();
+         tab[1].src = "images/body.png";
+         tab[1].onload = function() {
+             bg.drawImage(tab[1], 150, 200);
+         }
+         tab[2] = new Image();
+         tab[2].src = "images/body.png";
+         tab[2].onload = function() {
+             bg.drawImage(tab[2], 200, 200);
+         }*/
+        ///!\ onload=function  => perd les variables dedans
+        //var i = 1;
+
+
+        //for (i = 0; i < tab.length; i++)
+        /* tab[0].onload = function(i) {
+             bg.drawImage(tab[0].cloneNode(true), i * 50 + 20, 200);
+         }*/
+        /*  preloadimages(['/images/body.png', '/images/head.png'], function(images) {
+              var bg = document.getElementById("-1").getContext('2d');
+              //for (var i = 0; i < 2; i++) {
+              bg.drawImage(images[1], 50, 200);
+              //}
+          });*/
+        /*
+                var image = new Image();
+                image.src = 'images/head.png';
+                image.onload = function() {
+                    bg.drawImage(image, 200, 200);
+                }*/
+        /*var image2 = new Image();
+        image2.src = 'images/head.png';
+        image2.onload = function() {
+            bg.drawImage(image2, 290, 200);
+        }*/
+
+        //var max;
+        /* function MultiBody(x, y) {
+             this.Sprite = new Image();
+             this.X = x;
+             this.Y = y;
+             this.Sprite.src = "";
+         }
+
+         MultiBody.prototype.setSrc = function(img) {
+             this.Sprite.src = img;
+         }
+
+         function GameLoop() {
+
+             // grafx.clearRect(0, 0, gameCanvas.width, gameCanvas.height);
+             for (var a = 0; a < 5; a++) {
+                 tab.push(new MultiBody(200 + a * 20, 200));
+
+                 tab[a].setSrc("images/head.png");
+                 tab[a].onload = function() {
+                     //bg.drawImage(tab[a].Sprite, tab[a].X, tab[a].Y);
+                     alert("loaded!");
+                 }
+
+             }
+
+         }*/
+
+
+        //rq : console.log(document.getElementById("titre").parentElement.id);
+        //<script src="preloadimages.min.js">
+
+
+        //=> trouver une bibliothèque js qui gère mieux les images ^^
+        // var tab = [];
+
+        // tab[0] = new Image();
+        // tab[0].src = "images/head.png";
+        // tab[0].onload = function() {
+        /*im = new Image();
+        im.src = "d.jpg";
+        im.onload = function() {
+            document.getElementById("mc").getContext('2d').drawImage(im, 200, 400);
+        }*/
+
+
+        /*var image = document.createElement( 'image' );
+image.src = '//user.oc-static.com/files/257001_258000/257108.png';
+document.getElementById( 'div1' ).appendChild( image );
+document.getElementById( 'div2' ).appendChild( image.cloneNode( true ) );
+// il y a 2 images, une par div
+*/
+
+        //  tab[0] = document.getElementById("boite1");
+
+        //for (var i = 0; i < 5; i++) {
+        //var i = 1;
+        //tab[0].innerHTML += "<canvas id='1' width='45' height='45'></canvas>";
+        //tab[1] = document.getElementById("-1").getContext("2d");
+        /* body.onload = function() {
+             bg.drawImage(body, 240, 200);
+         }*/
+        /*else
+            tab[i].drawImage(body, 40 * i, 40);
+
+        // }
+*/
+
+    </script>
+</body>
+
+</html>
